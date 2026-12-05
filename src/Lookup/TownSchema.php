@@ -192,6 +192,7 @@ final class TownSchema
         $inserted = 0;
         $errors   = 0;
         $autoId   = 0;
+        /** @var list<string> $batch Filled by the loop below; the closure sees it by reference. */
         $batch    = [];
 
         $flush = static function () use (&$batch, &$inserted, &$errors, $wpdb, $table, $colList): void {
