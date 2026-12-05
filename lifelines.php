@@ -6,7 +6,7 @@
  * Version: 2.0.8
  * Build date: 2026/07/07
  * Requires at least: 6.1
- * Requires PHP: 8.4
+ * Requires PHP: 8.6
  * GitHub Plugin URI: https://github.com/bleedingdeacons/lifelines
  * GitHub Branch: main
  * Author: The Bleeding Deacons
