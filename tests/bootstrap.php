@@ -24,6 +24,9 @@ require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 Bootstrap::load(['wordpress']);
 
+// The rate limit's counter.
+require_once __DIR__ . '/Support/object-cache.php';
+
 // Makes plugins_url()/plugin_dir_url() answer with LifeLines' own path.
 WpState::$pluginSlug = 'lifelines';
 
@@ -81,7 +84,8 @@ if (!function_exists('dbDelta')) {
  *  - lifelines_test_rows       -> get_results() payload
  *  - lifelines_test_table_ok   -> whether the table "exists"
  *  - lifelines_test_count      -> COUNT(*) result
- *  - lifelines_test_query_fail -> force query() to report failure (false)
+ *  - lifelines_test_query_fail -> force query() to report failure (false) for
+ *    an INSERT, or for any statement starting with the string it is set to
  * Every SQL string passed in is recorded on $queries for assertions.
  */
 class FakeWpdb
@@ -152,7 +156,8 @@ class FakeWpdb
     public function query(string $query): int|bool
     {
         $this->queries[] = $query;
-        if (($GLOBALS['lifelines_test_query_fail'] ?? false) && stripos($query, 'INSERT') === 0) {
+        $fail = $GLOBALS['lifelines_test_query_fail'] ?? false;
+        if ($fail && stripos($query, is_string($fail) ? $fail : 'INSERT') === 0) {
             return false;
         }
         if (stripos($query, 'INSERT') === 0) {

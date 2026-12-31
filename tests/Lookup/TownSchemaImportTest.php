@@ -29,6 +29,19 @@ function lastImportInsert(): string
     Assert::fail('No INSERT statement was issued.');
 }
 
+/**
+ * What import() did to tables, in order; an INSERT without its rows.
+ *
+ * @return list<string>
+ */
+function tableStatements(): array
+{
+    return array_values(array_map(
+        static fn (string $q): string => (string) preg_replace('/^(INSERT INTO `\w+`).*/s', '$1', $q),
+        $GLOBALS['wpdb']->queries
+    ));
+}
+
 beforeEach(function () {
     unset($GLOBALS['lifelines_test_table_ok'], $GLOBALS['lifelines_test_count'], $GLOBALS['lifelines_test_query_fail']);
     $GLOBALS['wpdb']->queries = [];
@@ -145,6 +158,43 @@ describe('import', function () {
             ->and($result['errors'])->toBe(1)
             ->and($result['message'])->toContain('batch error');
     });
+
+    it('loads into its own table, then swaps it in at once', function () {
+        TownSchema::import(($this->csv)("ID,Place\n1,Bath\n"));
+
+        expect(tableStatements())->toBe([
+            'DROP TABLE IF EXISTS `wp_life_lines_import`',
+            'CREATE TABLE `wp_life_lines_import` LIKE `wp_life_lines`',
+            'INSERT INTO `wp_life_lines_import`',
+            'DROP TABLE IF EXISTS `wp_life_lines_old`',
+            'RENAME TABLE `wp_life_lines` TO `wp_life_lines_old`, `wp_life_lines_import` TO `wp_life_lines`',
+            'DROP TABLE IF EXISTS `wp_life_lines_old`',
+        ]);
+    });
+
+    it('leaves the current data alone when it cannot finish', function (string $csv, string|bool $fail, string $reason) {
+        $GLOBALS['lifelines_test_query_fail'] = $fail;
+
+        $result = TownSchema::import(($this->csv)($csv));
+        $statements = tableStatements();
+
+        expect($result['ok'])->toBeFalse()
+            ->and($result['inserted'])->toBe(0)
+            ->and($result['message'])->toContain($reason, 'has not been changed');
+
+        // Nothing it ran wrote to the live table or moved it away.
+        foreach ($statements as $statement) {
+            expect($statement)->not->toMatch('/^(TRUNCATE|DELETE|DROP|INSERT)\b[^`]*`wp_life_lines`/');
+        }
+        if ($fail !== 'RENAME') {
+            expect(implode("\n", $statements))->not->toContain('RENAME');
+        }
+    })->with([
+        'a failed batch'      => ["ID,Place\n1,Bath\n", true, 'could not be saved'],
+        'only column names'   => ["ID,Place\n", false, 'no rows'],
+        'no table to load in' => ["ID,Place\n1,Bath\n", 'CREATE', 'Could not create'],
+        'a failed swap'       => ["ID,Place\n1,Bath\n", 'RENAME', 'could not be put in place'],
+    ]);
 
     it('stores blank cells as null', function () {
         // County left blank → NULL for a string column (distinct from the

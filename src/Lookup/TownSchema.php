@@ -20,6 +20,10 @@ final class TownSchema
 {
     private const TABLE_SUFFIX = 'life_lines';
 
+    /** Added to the table name while an import is loading, and while it is being swapped in. */
+    private const IMPORT_SUFFIX = '_import';
+    private const OLD_SUFFIX = '_old';
+
     /** Columns stored as numbers rather than quoted strings. */
     private const NUMERIC = ['ID', 'Latitude', 'Longitude', 'Easting', 'Northing'];
 
@@ -143,6 +147,11 @@ final class TownSchema
      * If there is no ID column (or a blank ID cell) a sequential ID is assigned.
      * Rows are inserted in batches for speed; values are escaped via esc_sql.
      *
+     * <b>All or nothing.</b> The file is loaded into a table of its own, which
+     * takes the live one's place in a single RENAME only when every row went
+     * in. A file that fails part-way, or has no rows, leaves the current data
+     * as it was, and visitors never see a half-loaded table.
+     *
      * @return array{ok:bool,inserted:int,errors:int,message:string}
      */
     public static function import(string $file): array
@@ -178,7 +187,15 @@ final class TownSchema
         }
 
         self::install();
-        $table = self::tableName();
+        $live  = self::tableName();
+        $table = $live . self::IMPORT_SUFFIX;
+
+        // One may be left from an import that was cut short.
+        $wpdb->query('DROP TABLE IF EXISTS `' . $table . '`');
+        if ($wpdb->query("CREATE TABLE `$table` LIKE `$live`") === false) {
+            fclose($handle);
+            return self::notImported(0, 'Could not create a table to load the file into.');
+        }
 
         $hasId       = isset($index['ID']);
         $insertCols  = array_keys($index);
@@ -186,8 +203,6 @@ final class TownSchema
             array_unshift($insertCols, 'ID');
         }
         $colList = implode(', ', array_map(static fn (string $c): string => "`$c`", $insertCols));
-
-        $wpdb->query('TRUNCATE TABLE `' . $table . '`');
 
         $inserted = 0;
         $errors   = 0;
@@ -248,12 +263,39 @@ final class TownSchema
         $flush();
         fclose($handle);
 
+        if ($errors > 0 || $inserted === 0) {
+            $wpdb->query('DROP TABLE IF EXISTS `' . $table . '`');
+
+            return self::notImported($errors, $errors > 0
+                ? "Nothing was imported: some rows could not be saved ({$errors} batch error(s))."
+                : 'Nothing was imported: the file has no rows below the column names.');
+        }
+
+        $old = $live . self::OLD_SUFFIX;
+        $wpdb->query('DROP TABLE IF EXISTS `' . $old . '`');
+        if ($wpdb->query("RENAME TABLE `$live` TO `$old`, `$table` TO `$live`") === false) {
+            $wpdb->query('DROP TABLE IF EXISTS `' . $table . '`');
+
+            return self::notImported(0, 'Nothing was imported: the new data could not be put in place.');
+        }
+        $wpdb->query('DROP TABLE IF EXISTS `' . $old . '`');
+
         return [
-            'ok'       => $errors === 0 && $inserted > 0,
+            'ok'       => true,
             'inserted' => $inserted,
-            'errors'   => $errors,
-            'message'  => sprintf('Imported %d rows%s.', $inserted, $errors > 0 ? " ({$errors} batch error(s))" : ''),
+            'errors'   => 0,
+            'message'  => sprintf('Imported %d rows.', $inserted),
         ];
+    }
+
+    /**
+     * An import that left the live table alone.
+     *
+     * @return array{ok:bool,inserted:int,errors:int,message:string}
+     */
+    private static function notImported(int $errors, string $reason): array
+    {
+        return ['ok' => false, 'inserted' => 0, 'errors' => $errors, 'message' => $reason . ' The current data has not been changed.'];
     }
 
     /**
