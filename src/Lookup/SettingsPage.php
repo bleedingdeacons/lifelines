@@ -165,7 +165,7 @@ final class SettingsPage
                     <?php
                     printf(
                         /* translators: %s: maximum upload size, e.g. 64 MB */
-                        esc_html__('The first row must be the column names. The data replaces the current rows, then the uploaded file is deleted. Maximum upload size: %s.', 'lifelines'),
+                        esc_html__('The first row must be the column names. The data replaces the current rows, or if any of it cannot be saved, none of it does. The uploaded file is then deleted. Maximum upload size: %s.', 'lifelines'),
                         esc_html($maxUpload)
                     );
                     ?>

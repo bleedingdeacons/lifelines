@@ -28,7 +28,7 @@ plugin, and LifeLines is fully self-contained — it has **no plugin dependencie
 * **Auto-created public page** — on activation a published "Lookup" page containing the shortcode is created for you.
 * **Configurable columns** — an admin settings page lets you choose which columns are searched and which are shown (and in what order) in the results.
 * **Tunable behaviour** — set the maximum number of results and the minimum characters before a search fires.
-* **CSV import** — upload a CSV whose first row is the column names; recognised columns are imported (blank cells stored as NULL), replacing the current rows, then the uploaded file is deleted. Embedded commas/quotes are handled by parsing with `fgetcsv`, and values are escaped, so an uploaded file cannot run arbitrary SQL. A live row count is shown.
+* **CSV import** — upload a CSV whose first row is the column names; recognised columns are imported (blank cells stored as NULL), replacing the current rows, then the uploaded file is deleted. If any of the file cannot be saved, the current rows are kept. Embedded commas/quotes are handled by parsing with `fgetcsv`, and values are escaped, so an uploaded file cannot run arbitrary SQL. A live row count is shown.
 * **CSV export** — download all rows as a CSV, with the column names as the header row (embedded commas quoted by `fputcsv`).
 * **Safe by construction** — column identifiers are restricted to a fixed whitelist and search terms are bound via `$wpdb->prepare()`.
 * **Kill switch** — `define('LIFELINES_KILL', true)` in `wp-config.php` stands the plugin down without deactivating it.
